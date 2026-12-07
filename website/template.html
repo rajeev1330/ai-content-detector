@@ -30,6 +30,11 @@ footer{margin-top:28px;color:var(--muted);font-size:12.5px}
 .adslot .adlabel{font-size:11px;color:var(--muted);margin-bottom:4px}
 .support{display:inline-block;margin-top:10px;color:var(--accent);font-weight:600;text-decoration:none}
 .support:hover{text-decoration:underline}
+.upibox{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;margin-top:10px;padding:10px;border:1px dashed var(--accent);border-radius:8px}
+.upibox img{width:170px;height:170px;background:#fff;border-radius:6px;flex:none}
+.upibox .info{flex:1;min-width:220px}
+.upibox a.pay{display:inline-block;margin:6px 0;color:var(--accent);font-weight:600}
+#donate{margin-top:10px;text-align:left}
 </style></head>
 <body><div class="wrap">
 <header><h1>AI Content Detector</h1>
@@ -49,6 +54,7 @@ footer{margin-top:28px;color:var(--muted);font-size:12.5px}
 <div class="pro" id="pro" hidden>
   <div><b>Deep Scan</b> asks an AI reviewer (Claude) for a second opinion. <span id="proStatus"></span></div>
   <div class="row" id="packs"></div>
+  <div id="upiBox" hidden></div>
   <div class="row"><input id="keyIn" placeholder="Have a Deep Scan key? Paste it here" autocomplete="off"><button id="keySave">Use key</button></div>
   <div class="meta" id="proMsg"></div>
 </div>
@@ -69,7 +75,8 @@ footer{margin-top:28px;color:var(--muted);font-size:12.5px}
 </table></div>
 <p class="meta">Competitor details from their published plans and independent reviews, December 2026. Our accuracy on held-out text from the public MAGE benchmark (20+ language models): ROC AUC 0.76, up from 0.61 for our first version. At the "Likely AI" threshold about 2% of human texts are flagged (0.6% in fairness mode).</p>
 
-<footer>How it works: a logistic-regression model scores 32 writing-style signals (sentence rhythm, vocabulary variety, repeated phrasing, punctuation, AI-typical vocabulary and more). It was trained on the public MAGE dataset of human and machine text. Results are estimates, not proof. Open source, with a Chrome extension.<br><a class="support" id="support" href="#" target="_blank" rel="noopener" hidden>♥ Support this free tool</a></footer>
+<footer>How it works: a logistic-regression model scores 32 writing-style signals (sentence rhythm, vocabulary variety, repeated phrasing, punctuation, AI-typical vocabulary and more). It was trained on the public MAGE dataset of human and machine text. Results are estimates, not proof. Open source, with a Chrome extension.<br><a class="support" id="support" href="#" target="_blank" rel="noopener" hidden>♥ Support this free tool</a>
+<div id="donate" hidden></div></footer>
 </div>
 <script>/*FEATURES*/</script>
 <script>/*DETECTOR*/</script>
@@ -129,6 +136,7 @@ async function confirmPayment(p){
   }catch(e){ proMsg(e.message+" We'll retry when you reload this page."); }
 }
 async function buy(pack){
+  if(CFG.upiCredits) return upiBuy(pack);
   proMsg("Opening checkout…");
   try{
     await loadScript("https://checkout.razorpay.com/v1/checkout.js"); // only loaded when someone chooses to pay
@@ -141,6 +149,69 @@ async function buy(pack){
     rz.on("payment.failed",r=>proMsg("Payment failed: "+((r.error&&r.error.description)||"please try again.")));
     rz.open(); proMsg("");
   }catch(e){ proMsg(e.message); }
+}
+
+// ---- UPI (no gateway): buyer pays the site's UPI ID, submits the UTR, the owner approves it on /admin.html ----
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const isPhone=/Android|iPhone|iPad/i.test(navigator.userAgent);
+let upiTimer=null;
+const getUpi=()=>{try{return JSON.parse(localStorage.getItem("dsUpi")||"null")}catch(e){return null}};
+const setUpi=o=>{try{o?localStorage.setItem("dsUpi",JSON.stringify(o)):localStorage.removeItem("dsUpi")}catch(e){}};
+function renderUpi(o){
+  const box=$("upiBox"); box.hidden=!o; if(!o){box.innerHTML="";return;}
+  if(o.status==="submitted"){
+    box.innerHTML='<div class="upibox"><div class="info"><b>Payment submitted, thank you!</b><div class="meta">Reference '+esc(o.ref)+' · UTR '+esc(o.utr||"")+'. Your payment is checked by hand, usually within a few hours. Your key will appear here automatically. You can close this page and come back later in this browser.</div></div></div>';
+    return;
+  }
+  box.innerHTML='<div class="upibox"><img alt="UPI QR code" src="/api/upi-qr?ref='+encodeURIComponent(o.ref)+'"><div class="info">'+
+    '<b>Pay '+money(o.amount,"INR")+' by UPI</b> for '+esc(o.label)+'.<div class="meta">Scan with GPay, PhonePe, Paytm or any UPI app.'+(isPhone?'':' On a phone, tap the link instead.')+'</div>'+
+    '<a class="pay" href="'+esc(o.link)+'">Open UPI app to pay</a>'+
+    '<div class="meta">UPI ID: <code>'+esc(CFG.upi.id)+'</code> · Reference: <code>'+esc(o.ref)+'</code> (please keep it in the payment note)</div>'+
+    '<div class="row"><input id="utrIn" inputmode="numeric" maxlength="14" placeholder="12-digit UTR / UPI transaction ID"><button id="utrBtn" class="primary">I\'ve paid</button><button id="upiCancel">Cancel</button></div>'+
+    '<div class="meta">Find the UTR in your UPI app under the payment\'s details.</div></div></div>';
+  $("upiCancel").onclick=()=>{setUpi(null);renderUpi(null);proMsg("");};
+  $("utrBtn").onclick=async()=>{
+    try{
+      const res=await fetch("/api/upi",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"submit",ref:o.ref,claim:o.claim,utr:$("utrIn").value})});
+      const j=await res.json(); if(!res.ok) throw new Error(j.error||"Couldn't submit.");
+      o.status="submitted"; o.utr=$("utrIn").value.replace(/\s/g,""); setUpi(o); renderUpi(o); proMsg(""); pollUpi();
+    }catch(e){ proMsg(e.message); }
+  };
+}
+async function upiBuy(pack){
+  proMsg("");
+  try{
+    const res=await fetch("/api/upi",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"create",pack:pack.id})});
+    const j=await res.json(); if(!res.ok) throw new Error(j.error||"Couldn't start the payment.");
+    const o={ref:j.ref,claim:j.claim,amount:j.amount,link:j.link,label:pack.label,status:"awaiting"};
+    setUpi(o); renderUpi(o);
+    if(isPhone) location.href=j.link;
+  }catch(e){ proMsg(e.message); }
+}
+async function pollUpi(){
+  clearTimeout(upiTimer);
+  const o=getUpi(); if(!o) return;
+  try{
+    const res=await fetch("/api/upi?ref="+encodeURIComponent(o.ref)+"&claim="+encodeURIComponent(o.claim));
+    if(res.status===404||res.status===403){ setUpi(null); renderUpi(null); return; }
+    const j=await res.json();
+    if(j.status==="approved"){
+      setUpi(null); renderUpi(null); saveKey(j.key);
+      $("proMsg").innerHTML='Payment confirmed, thank you! Your key has '+j.credits+' Deep Scans. Save it to use on other devices: <code></code>';
+      $("proMsg").querySelector("code").textContent=j.key; return;
+    }
+    if(j.status==="rejected"){ setUpi(null); renderUpi(null); proMsg("We couldn't find payment "+o.ref+". If you were charged, contact us with your UTR "+(o.utr||"")+"."); return; }
+    o.status=j.status; setUpi(o); renderUpi(o);
+    if(j.status==="submitted") upiTimer=setTimeout(pollUpi,60000);
+  }catch(e){ upiTimer=setTimeout(pollUpi,60000); }
+}
+function showDonate(){
+  const d=$("donate");
+  if(!d.hidden){ d.hidden=true; return; }
+  d.hidden=false;
+  d.innerHTML='<div class="upibox"><img alt="UPI QR code" src="/api/upi-qr"><div class="info"><b>Thank you for supporting this free tool!</b>'+
+    '<div class="meta">Scan with any UPI app and pay what you like.</div>'+
+    '<a class="pay" href="'+esc(CFG.upi.link)+'">Open UPI app</a><div class="meta">UPI ID: <code>'+esc(CFG.upi.id)+'</code></div></div></div>';
 }
 
 // Ads: one slot, never shown to people who bought Deep Scan credits. Scripts load only if the site owner set it up.
@@ -163,11 +234,13 @@ fetch("/api/config").then(r=>r.ok?r.json():null).then(c=>{
   if(!c) return; CFG=c;
   if(c.deepScan) $("deepBtn").style.display="inline-block";
   if(c.donateUrl){ $("support").href=c.donateUrl; $("support").hidden=false; }
+  else if(c.upi){ $("support").hidden=false; $("support").removeAttribute("target"); $("support").onclick=e=>{e.preventDefault();showDonate();}; }
   if(c.paid){
     $("pro").hidden=false;
     c.packs.forEach(p=>{ const b=document.createElement("button"); b.textContent="Get "+p.label+" · "+money(p.amount,p.currency); b.onclick=()=>buy(p); $("packs").appendChild(b); });
     refreshCredits();
     try{ const p=JSON.parse(localStorage.getItem("dsPending")||"null"); if(p) confirmPayment(p); }catch(e){}
+    if(c.upiCredits) pollUpi();
   }
   showAds(c.ads);
 }).catch(()=>{});

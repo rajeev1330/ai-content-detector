@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>UPI payments · Admin</title>
+<style>
+:root{--bg:#fff;--fg:#111827;--muted:#6b7280;--line:#e5e7eb;--card:#f9fafb;--accent:#4f46e5;--red:#dc2626;--green:#16a34a}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--fg:#e5e7eb;--muted:#9ca3af;--line:#262a33;--card:#161922;--accent:#818cf8}}
+body{margin:0;font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+.wrap{max-width:760px;margin:0 auto;padding:24px 16px}
+h1{font-size:22px;margin:0 0 4px}.muted{color:var(--muted);font-size:13px}
+input{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);font:inherit;min-width:240px}
+button{border:1px solid var(--line);background:var(--card);color:var(--fg);padding:7px 12px;border-radius:8px;font:inherit;cursor:pointer}
+button.ok{background:var(--green);border-color:var(--green);color:#fff;font-weight:600}
+button.no{color:var(--red)}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:10px;background:var(--card);display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.card .grow{flex:1;min-width:220px}.amt{font-size:18px;font-weight:700}
+code{user-select:all}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0}
+</style></head>
+<body><div class="wrap">
+<h1>UPI payments waiting for you</h1>
+<p class="muted">For each one, open your bank or UPI app and look for a credit of that amount with that UTR (UPI ref no.). Approve only if you find it. Approving gives the buyer their Deep Scan key straight away.</p>
+<div class="row"><input id="tok" type="password" placeholder="ADMIN_TOKEN" autocomplete="current-password"><button id="load">Load</button><span class="muted" id="msg"></span></div>
+<div id="list"></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+try{$("tok").value=sessionStorage.getItem("adminTok")||""}catch(e){}
+const H=()=>({"x-admin-token":$("tok").value,"content-type":"application/json"});
+async function load(){
+  try{sessionStorage.setItem("adminTok",$("tok").value)}catch(e){}
+  $("msg").textContent="Loading…";
+  try{
+    const res=await fetch("/api/admin",{headers:H()}); const j=await res.json();
+    if(!res.ok) throw new Error(j.error||"Failed");
+    $("msg").textContent=j.pending.length?j.pending.length+" waiting":"Nothing waiting.";
+    $("list").innerHTML=j.pending.map(o=>`<div class="card"><div class="grow"><div class="amt">₹${(o.amount/100).toFixed(2)}</div>
+      <div>UTR <code>${esc(o.utr)}</code> · Ref <code>${esc(o.ref)}</code></div>
+      <div class="muted">${esc(o.label)} · submitted ${new Date(o.submitted).toLocaleString()}</div></div>
+      <button class="ok" data-ref="${esc(o.ref)}" data-a="approve">Approve</button><button class="no" data-ref="${esc(o.ref)}" data-a="reject">Reject</button></div>`).join("");
+  }catch(e){ $("msg").textContent=e.message; $("list").innerHTML=""; }
+}
+$("list").onclick=async e=>{
+  const b=e.target.closest("button[data-ref]"); if(!b) return;
+  b.disabled=true;
+  try{
+    const res=await fetch("/api/admin",{method:"POST",headers:H(),body:JSON.stringify({ref:b.dataset.ref,action:b.dataset.a})});
+    const j=await res.json(); if(!res.ok) throw new Error(j.error||"Failed");
+  }catch(err){ alert(err.message); }
+  load();
+};
+$("load").onclick=load;
+if($("tok").value) load();
+</script>
+</body></html>

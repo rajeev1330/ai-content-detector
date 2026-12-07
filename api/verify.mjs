@@ -4,7 +4,7 @@ import { config, redis, readBody, verifyRazorpaySignature, newScanKey, creditKey
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
-  if (!config.paid) return res.status(503).json({ error: "Payments are not set up on this site." });
+  if (!config.paid || !config.razorpay) return res.status(503).json({ error: "Card payments are not set up on this site." });
   const { orderId, paymentId, signature } = readBody(req);
   if (!orderId || !paymentId || !verifyRazorpaySignature(orderId, paymentId, signature)) {
     return res.status(400).json({ error: "Payment could not be verified." });
