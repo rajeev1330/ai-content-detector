@@ -20,6 +20,7 @@ See [docs/COMPARISON.md](docs/COMPARISON.md) for how it compares with GPTZero, O
 | `public/index.html` | Built website, one self-contained file served by Vercel |
 | `api/deep-scan.mjs` | Optional Vercel serverless function for Deep Scan |
 | `api/config.mjs`, `buy.mjs`, `verify.mjs`, `credits.mjs`, `_lib.mjs` | Site config, Razorpay checkout and Deep Scan credits |
+| `api/upi.mjs`, `upi-qr.mjs`, `admin.mjs`, `public/admin.html` | UPI payments with manual approval |
 | `build.py` | Rebuilds `public/index.html` from the template and engine |
 | `test/run.js` | Sanity test (`node test/run.js`) |
 
@@ -57,9 +58,28 @@ Test with Razorpay's test cards, then switch to live keys. To accept cards from 
 
 If a buyer pays but their browser closes before the key appears, the page retries on their next visit. To look up a key by hand, find the Razorpay order ID and read `order:<order_id>:key` in the Upstash console.
 
+### 1b. Credit packs by plain UPI ID (no Razorpay account needed)
+
+If you don't have Razorpay, you can take payments straight to your UPI ID. A plain UPI ID can't tell the site that a payment arrived, so you confirm each one by hand:
+
+1. The buyer picks a pack and sees a UPI QR code and an "Open UPI app" link with the exact amount and a reference like `DS1A2B3C4D`.
+2. After paying, they type the 12-digit UTR (UPI transaction ID) from their UPI app.
+3. You open `https://<your-site>/admin.html`, enter your `ADMIN_TOKEN`, check your bank or UPI app for a credit with that amount and UTR, and click **Approve** (or **Reject**).
+4. The buyer's page picks up their key automatically, within about a minute if it's still open, or the next time they visit.
+
+Set these variables, plus `ANTHROPIC_API_KEY` and the Upstash Redis variables from step 2 above:
+
+| Variable | What it does |
+|---|---|
+| `UPI_ID` | Your UPI ID, shown publicly on the site and in the QR code |
+| `UPI_NAME` | Payee name shown in UPI apps (optional) |
+| `ADMIN_TOKEN` | A long random password for `/admin.html` (for example, run `openssl rand -hex 24`) |
+
+The tradeoff is that buyers wait until you approve, and you have to check payments yourself. Each UTR can be used only once, but only your bank app can show that a payment is real, so never approve a UTR you can't find. If Razorpay keys are also set, Razorpay is used for packs and the UPI ID is used only for donations.
+
 ### 2. Support / donate link
 
-Set `DONATE_URL` to any page that accepts tips, such as a Razorpay Payment Page, Buy Me a Coffee or Ko-fi. A "♥ Support this free tool" link appears in the footer.
+Set `DONATE_URL` to any page that accepts tips, such as Buy Me a Coffee or Ko-fi. A "♥ Support this free tool" link appears in the footer. If `DONATE_URL` isn't set but `UPI_ID` is, the link opens a UPI QR code where people pay what they like.
 
 ### 3. One ad slot
 
