@@ -1,0 +1,26 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>AI Content Detector</title>
+<link rel="stylesheet" href="ui.css">
+<style>body{width:420px;padding:14px}header{margin-bottom:10px}</style></head>
+<body>
+<header><h1>AI Content Detector</h1><p class="sub">Paste text, check a selection, or scan the page you're on.</p></header>
+<textarea id="text" placeholder="Paste text here (40+ words)…"></textarea>
+<div class="row" style="margin-top:8px">
+  <button class="primary" id="analyze">Analyze text</button>
+  <button id="scan">Scan this page</button>
+  <span class="count" id="count">0 words</span>
+</div>
+<div class="row" style="margin-top:6px">
+  <label class="toggle" title="Use for non-native English or formal/academic writing. Raises the bar for an AI verdict."><input type="checkbox" id="fair"> Fairness mode (non-native / formal writing)</label>
+  <label class="toggle"><input type="file" id="file" accept=".txt,.md,.html,.htm,.docx" hidden><span style="text-decoration:underline">Open file…</span></label>
+</div>
+<div class="row" style="margin-top:6px">
+  <button id="highlight">Highlight paragraphs on page</button>
+  <button id="clear">Clear highlights</button>
+</div>
+<div id="out"></div>
+<script src="features.js"></script>
+<script src="detector.js"></script>
+<script src="ui.js"></script>
+<script src="popup.js"></script>
+</body></html>

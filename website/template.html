@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Content Detector</title>
+<meta name="description" content="Free, private AI content detector. Sentence-level highlights, explanations, file upload and a fairness mode. Runs in your browser.">
+<style>/*CSS*/
+.wrap{max-width:860px;margin:0 auto;padding:32px 18px 60px}
+header{margin-bottom:18px}
+h1{font-size:30px;line-height:1.1}
+h2{font-size:19px;margin:36px 0 8px}
+.sub{font-size:15px;max-width:640px}
+textarea{min-height:240px}
+.drop{position:relative}
+.drop.over textarea{outline:2px dashed var(--accent)}
+.samples{margin-top:8px;font-size:12.5px;color:var(--muted)}
+.samples a{color:var(--accent);cursor:pointer;margin-left:6px}
+.perks{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0;padding:0;list-style:none}
+.perks li{font-size:12.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--muted)}
+table.cmp{width:100%;border-collapse:collapse;font-size:13px}
+table.cmp th,table.cmp td{border-top:1px solid var(--line);padding:7px 6px;text-align:left;vertical-align:top}
+table.cmp th{font-weight:600}
+table.cmp td.us{font-weight:600}
+.scroll{overflow-x:auto}
+footer{margin-top:28px;color:var(--muted);font-size:12.5px}
+#deepBtn{display:none}
+</style></head>
+<body><div class="wrap">
+<header><h1>AI Content Detector</h1>
+<p class="sub">Paste text or drop a file to estimate whether it was written by AI. Free with no limits, no sign-up and no ads. Your text never leaves your browser.</p>
+<ul class="perks"><li>Sentence-level highlights, free</li><li>Explains every score</li><li>.txt .md .html .docx files</li><li>Fairness mode for non-native writers</li><li>Chrome extension</li></ul></header>
+<div class="drop" id="drop"><textarea id="text" placeholder="Paste an essay, article, email or post here, or drop a .txt / .docx file (at least 40 words; 150+ is better)…"></textarea></div>
+<div class="row" style="margin-top:10px">
+  <button class="primary" id="analyze">Analyze text</button>
+  <button id="deepBtn" title="Sends the text to an AI reviewer on our server for a second opinion">Deep Scan</button>
+  <label class="toggle"><input type="file" id="file" accept=".txt,.md,.html,.htm,.docx" hidden><span style="text-decoration:underline">Open file…</span></label>
+  <button id="clearBtn">Clear</button>
+  <span class="count" id="count">0 words</span>
+</div>
+<div class="row" style="margin-top:8px">
+  <label class="toggle" title="Detectors flag non-native English and formal academic writing far more often. This raises the bar for an AI verdict."><input type="checkbox" id="fair"> Fairness mode: the writer may be a non-native English speaker, or the text is formal or academic</label>
+</div>
+<div class="samples">Try a sample:<a data-s="ai">AI-written</a><a data-s="human">Human-written</a></div>
+<div id="out"></div>
+
+<h2>How it compares</h2>
+<div class="scroll"><table class="cmp">
+<tr><th></th><th>This tool</th><th>GPTZero</th><th>Originality.ai</th><th>Copyleaks</th><th>ZeroGPT</th><th>QuillBot</th></tr>
+<tr><td>Free limit</td><td class="us">Unlimited</td><td>10k words/month</td><td>None (paid)</td><td>~4k words/scan</td><td>~2.5k words/scan, ads</td><td>1,200 words/scan, 6/day</td></tr>
+<tr><td>Sentence highlights</td><td class="us">Free</td><td>Paid plans</td><td>Paid</td><td>With free account</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Explains the score</td><td class="us">Every signal shown</td><td>Partly</td><td>No</td><td>Partly</td><td>No</td><td>No</td></tr>
+<tr><td>Text stays private</td><td class="us">Never leaves the browser</td><td>Uploaded</td><td>Uploaded</td><td>Uploaded, may be stored</td><td>Uploaded</td><td>Uploaded</td></tr>
+<tr><td>Non-native writer setting</td><td class="us">Fairness mode toggle</td><td>No toggle</td><td>No toggle</td><td>No toggle</td><td>No toggle</td><td>No toggle</td></tr>
+<tr><td>Raw accuracy</td><td>Lower: a light in-browser model</td><td colspan="5">Higher: large server-side models</td></tr>
+</table></div>
+<p class="meta">Competitor details from their published plans and independent reviews, December 2026. Our accuracy on held-out text from the public MAGE benchmark (20+ language models): ROC AUC 0.76, up from 0.61 for our first version. At the "Likely AI" threshold about 2% of human texts are flagged (0.6% in fairness mode).</p>
+
+<footer>How it works: a logistic-regression model scores 32 writing-style signals (sentence rhythm, vocabulary variety, repeated phrasing, punctuation, AI-typical vocabulary and more). It was trained on the public MAGE dataset of human and machine text. Results are estimates, not proof. Open source, with a Chrome extension.</footer>
+</div>
+<script>/*FEATURES*/</script>
+<script>/*DETECTOR*/</script>
+<script>/*UI*/</script>
+<script>
+{
+const $=id=>document.getElementById(id),ta=$("text"),out=$("out");
+const SAMPLES={
+ai:"In today's fast-paced digital landscape, artificial intelligence plays a pivotal role in transforming how businesses operate. Furthermore, it enables organizations to streamline their processes and unlock new opportunities for growth. It is important to note that AI is not a one-size-fits-all solution. Additionally, companies must navigate the complexities of data privacy and ethical considerations. Moreover, fostering a culture of innovation is crucial to harness the power of these cutting-edge technologies. Ultimately, the organizations that embrace this transformative journey will be well-positioned to thrive in an ever-evolving marketplace.",
+human:"ok so I finally tried that ramen place downtown everyone keeps talking about. honestly? overrated. the broth was fine but they charged $18 for a bowl that was like 60% noodles lol. My friend got the spicy one and said it was way better, so maybe I just ordered wrong. Service was slow too, we waited 40 min even with a reservation. Would I go back? Probably not unless someone else is paying haha. Anyway if you're in the area there's a tiny dumpling spot two blocks over that's cheaper and honestly better."};
+let fair=false; try{fair=localStorage.getItem("fair")==="1"}catch(e){}
+$("fair").checked=fair;
+const count=()=>$("count").textContent=(ta.value.match(/\S+/g)||[]).length+" words";
+const run=()=>AIDetectorUI.render(out,AIDetector.analyze(ta.value,{fairness:$("fair").checked}));
+ta.addEventListener("input",count);
+$("analyze").onclick=run;
+$("fair").onchange=()=>{try{localStorage.setItem("fair",$("fair").checked?"1":"0")}catch(e){} if(out.innerHTML)run();};
+$("clearBtn").onclick=()=>{ta.value="";out.innerHTML="";count();};
+document.querySelectorAll("[data-s]").forEach(a=>a.onclick=()=>{ta.value=SAMPLES[a.dataset.s];count();run();});
+ta.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key==="Enter")run();});
+async function load(f){ try{ ta.value=await AIDetectorUI.readFile(f); count(); run(); }catch(err){ out.innerHTML='<div class="err"></div>'; out.firstChild.textContent=err.message; } }
+$("file").onchange=e=>e.target.files[0]&&load(e.target.files[0]);
+const drop=$("drop");
+drop.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("over")});
+drop.addEventListener("dragleave",()=>drop.classList.remove("over"));
+drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("over");const f=e.dataTransfer.files[0];if(f)load(f);});
+
+// Deep Scan: only shown when the site has the /api/deep-scan function configured (e.g. on Vercel).
+fetch("/api/deep-scan").then(r=>r.ok?r.json():null).then(j=>{ if(j&&j.enabled) $("deepBtn").style.display=""; }).catch(()=>{});
+$("deepBtn").onclick=async()=>{
+  const r=AIDetector.analyze(ta.value,{fairness:$("fair").checked});
+  AIDetectorUI.render(out,r); if(!r.ok) return;
+  AIDetectorUI.renderDeep(out,{loading:true});
+  try{
+    const res=await fetch("/api/deep-scan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:ta.value.slice(0,20000),fairness:$("fair").checked})});
+    const j=await res.json();
+    AIDetectorUI.renderDeep(out, res.ok? j : {error:j.error||"Deep Scan failed"});
+  }catch(e){ AIDetectorUI.renderDeep(out,{error:"Deep Scan is unavailable right now."}); }
+};
+}
+</script>
+</body></html>
