@@ -16,7 +16,7 @@ Stanford researchers found seven detectors flagged 61% of TOEFL essays by non-na
 
 ## Where we win
 
-1. **Truly free and unlimited.** No word caps, no sign-up, no ads. Everyone else caps or paywalls.
+1. **Truly free and unlimited.** No word caps and no sign-up. Everyone else caps or paywalls. At most one clearly labeled ad, and none for paying users.
 2. **Private by design.** Text is analyzed in the browser and never uploaded (except an optional Deep Scan the user clicks). Every competitor uploads text; Copyleaks may store it.
 3. **Sentence highlights for free.** GPTZero keeps this behind a paywall.
 4. **Explains every score.** Each signal and how far it pushed the score toward AI or human. Competitors mostly return a bare percentage.
