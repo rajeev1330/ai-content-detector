@@ -1,6 +1,7 @@
 // Vercel serverless function: optional "Deep Scan" second opinion from Claude.
 // Enabled only when the ANTHROPIC_API_KEY environment variable is set in Vercel.
 import Anthropic from "@anthropic-ai/sdk";
+import { config, redis, creditKey, freeKey, FREE_PER_DAY } from "./_lib.mjs";
 
 const MAX_CHARS = 20000;
 
@@ -24,7 +25,7 @@ Reply with JSON only, matching the schema.`;
 
 export default async function handler(req, res) {
   const enabled = Boolean(process.env.ANTHROPIC_API_KEY);
-  if (req.method === "GET") return res.status(200).json({ enabled });
+  if (req.method === "GET") return res.status(200).json({ enabled, paid: config.paid });
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
   if (!enabled) return res.status(503).json({ error: "Deep Scan is not configured on this site." });
 
@@ -33,6 +34,36 @@ export default async function handler(req, res) {
   const words = text.split(/\s+/).filter(Boolean).length;
   if (words < 40) return res.status(400).json({ error: "Please provide at least 40 words." });
   if (text.length > MAX_CHARS) return res.status(413).json({ error: `Text is limited to ${MAX_CHARS} characters for Deep Scan.` });
+
+  // Paid mode: spend a free daily scan first, then a credit from the visitor's key. Refunded if the scan fails.
+  let refund = null;
+  if (config.paid) {
+    const key = String(req.headers["x-scan-key"] || "");
+    try {
+      const fk = freeKey(req);
+      const used = await redis("INCR", fk);
+      if (used === 1) await redis("EXPIRE", fk, 60 * 60 * 26);
+      if (used <= FREE_PER_DAY) {
+        refund = () => redis("DECR", fk);
+      } else {
+        await redis("DECR", fk);
+        if (!key) return res.status(402).json({ error: "You've used today's free Deep Scans. Get more credits to keep going.", needCredits: true });
+        const left = await redis("DECR", creditKey(key));
+        if (left < 0) {
+          await redis("INCR", creditKey(key));
+          return res.status(402).json({ error: "Your Deep Scan credits have run out. Top up to keep going.", needCredits: true });
+        }
+        refund = () => redis("INCR", creditKey(key));
+      }
+    } catch (err) {
+      console.error(err);
+      return res.status(503).json({ error: "Deep Scan is unavailable right now." });
+    }
+  }
+  const fail = async (status, error) => {
+    if (refund) await refund().catch(() => {});
+    return res.status(status).json({ error });
+  };
 
   const client = new Anthropic();
   try {
@@ -48,16 +79,17 @@ export default async function handler(req, res) {
         content: `${body.fairness ? "Note: the writer may be a non-native English speaker or the text is formal/academic.\n\n" : ""}<passage>\n${text}\n</passage>`,
       }],
     });
-    if (response.stop_reason === "refusal") return res.status(422).json({ error: "The AI reviewer declined to assess this text." });
+    if (response.stop_reason === "refusal") return fail(422, "The AI reviewer declined to assess this text.");
     const block = response.content.find((b) => b.type === "text");
     const out = JSON.parse(block ? block.text : "{}");
     out.likelihood = Math.max(0, Math.min(100, Math.round(Number(out.likelihood) || 0)));
     out.evidence = Array.isArray(out.evidence) ? out.evidence.slice(0, 4) : [];
     return res.status(200).json(out);
   } catch (err) {
-    if (err instanceof Anthropic.RateLimitError) return res.status(429).json({ error: "Deep Scan is busy. Please try again in a minute." });
-    if (err instanceof Anthropic.APIError) return res.status(502).json({ error: "The AI reviewer is unavailable right now." });
-    if (err instanceof SyntaxError) return res.status(502).json({ error: "The AI reviewer returned an unreadable answer." });
-    throw err;
+    if (err instanceof Anthropic.RateLimitError) return fail(429, "Deep Scan is busy. Please try again in a minute.");
+    if (err instanceof Anthropic.APIError) return fail(502, "The AI reviewer is unavailable right now.");
+    if (err instanceof SyntaxError) return fail(502, "The AI reviewer returned an unreadable answer.");
+    console.error(err);
+    return fail(500, "Deep Scan failed. You were not charged.");
   }
 }

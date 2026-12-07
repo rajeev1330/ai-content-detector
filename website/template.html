@@ -22,10 +22,18 @@ table.cmp td.us{font-weight:600}
 .scroll{overflow-x:auto}
 footer{margin-top:28px;color:var(--muted);font-size:12.5px}
 #deepBtn{display:none}
+.pro{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);font-size:13px}
+.pro .row{margin-top:8px}
+.pro input{flex:1;min-width:180px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
+.pro code{user-select:all;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+.adslot{margin:28px 0 0;min-height:0}
+.adslot .adlabel{font-size:11px;color:var(--muted);margin-bottom:4px}
+.support{display:inline-block;margin-top:10px;color:var(--accent);font-weight:600;text-decoration:none}
+.support:hover{text-decoration:underline}
 </style></head>
 <body><div class="wrap">
 <header><h1>AI Content Detector</h1>
-<p class="sub">Paste text or drop a file to estimate whether it was written by AI. Free with no limits, no sign-up and no ads. Your text never leaves your browser.</p>
+<p class="sub">Paste text or drop a file to estimate whether it was written by AI. Free with no limits and no sign-up. Your text never leaves your browser.</p>
 <ul class="perks"><li>Sentence-level highlights, free</li><li>Explains every score</li><li>.txt .md .html .docx files</li><li>Fairness mode for non-native writers</li><li>Chrome extension</li></ul></header>
 <div class="drop" id="drop"><textarea id="text" placeholder="Paste an essay, article, email or post here, or drop a .txt / .docx file (at least 40 words; 150+ is better)…"></textarea></div>
 <div class="row" style="margin-top:10px">
@@ -38,8 +46,16 @@ footer{margin-top:28px;color:var(--muted);font-size:12.5px}
 <div class="row" style="margin-top:8px">
   <label class="toggle" title="Detectors flag non-native English and formal academic writing far more often. This raises the bar for an AI verdict."><input type="checkbox" id="fair"> Fairness mode: the writer may be a non-native English speaker, or the text is formal or academic</label>
 </div>
+<div class="pro" id="pro" hidden>
+  <div><b>Deep Scan</b> asks an AI reviewer (Claude) for a second opinion. <span id="proStatus"></span></div>
+  <div class="row" id="packs"></div>
+  <div class="row"><input id="keyIn" placeholder="Have a Deep Scan key? Paste it here" autocomplete="off"><button id="keySave">Use key</button></div>
+  <div class="meta" id="proMsg"></div>
+</div>
 <div class="samples">Try a sample:<a data-s="ai">AI-written</a><a data-s="human">Human-written</a></div>
 <div id="out"></div>
+
+<div class="adslot" id="adslot" hidden></div>
 
 <h2>How it compares</h2>
 <div class="scroll"><table class="cmp">
@@ -53,7 +69,7 @@ footer{margin-top:28px;color:var(--muted);font-size:12.5px}
 </table></div>
 <p class="meta">Competitor details from their published plans and independent reviews, December 2026. Our accuracy on held-out text from the public MAGE benchmark (20+ language models): ROC AUC 0.76, up from 0.61 for our first version. At the "Likely AI" threshold about 2% of human texts are flagged (0.6% in fairness mode).</p>
 
-<footer>How it works: a logistic-regression model scores 32 writing-style signals (sentence rhythm, vocabulary variety, repeated phrasing, punctuation, AI-typical vocabulary and more). It was trained on the public MAGE dataset of human and machine text. Results are estimates, not proof. Open source, with a Chrome extension.</footer>
+<footer>How it works: a logistic-regression model scores 32 writing-style signals (sentence rhythm, vocabulary variety, repeated phrasing, punctuation, AI-typical vocabulary and more). It was trained on the public MAGE dataset of human and machine text. Results are estimates, not proof. Open source, with a Chrome extension.<br><a class="support" id="support" href="#" target="_blank" rel="noopener" hidden>♥ Support this free tool</a></footer>
 </div>
 <script>/*FEATURES*/</script>
 <script>/*DETECTOR*/</script>
@@ -81,17 +97,93 @@ drop.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("over
 drop.addEventListener("dragleave",()=>drop.classList.remove("over"));
 drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("over");const f=e.dataTransfer.files[0];if(f)load(f);});
 
-// Deep Scan: only shown when the site has the /api/deep-scan function configured (e.g. on Vercel).
-fetch("/api/deep-scan").then(r=>r.ok?r.json():null).then(j=>{ if(j&&j.enabled) $("deepBtn").style.display=""; }).catch(()=>{});
+// ---- Site config: Deep Scan, credits, donations and ads are all optional and switched on by env vars ----
+let CFG={}, KEY=""; try{KEY=localStorage.getItem("dsKey")||""}catch(e){}
+const proMsg=m=>{$("proMsg").textContent=m||"";};
+const money=(a,c)=>{try{return new Intl.NumberFormat(undefined,{style:"currency",currency:c,maximumFractionDigits:0}).format(a/100)}catch(e){return (a/100)+" "+c}};
+async function refreshCredits(){
+  if(!CFG.paid) return;
+  try{
+    const j=await (await fetch("/api/credits",{headers:KEY?{"x-scan-key":KEY}:{}})).json();
+    const parts=[];
+    if(j.freeLeft!=null) parts.push(j.freeLeft+" free today");
+    if(j.credits!=null) parts.push(j.credits+" credits on your key");
+    $("proStatus").textContent=parts.length?"You have "+parts.join(" and ")+".":"";
+    $("deepBtn").textContent="Deep Scan"+(j.credits!=null||j.freeLeft!=null?" ("+((j.credits||0)+(j.freeLeft||0))+" left)":"");
+  }catch(e){}
+}
+function saveKey(k){ KEY=k; try{localStorage.setItem("dsKey",k)}catch(e){} hideAds(); refreshCredits(); }
+$("keySave").onclick=()=>{ const k=$("keyIn").value.trim(); if(!/^ds_[\w-]{10,}$/.test(k)) return proMsg("That doesn't look like a Deep Scan key."); $("keyIn").value=""; saveKey(k); proMsg("Key saved in this browser."); };
+
+function loadScript(src){ return new Promise((ok,bad)=>{ if(document.querySelector('script[src="'+src+'"]')) return ok(); const s=document.createElement("script"); s.src=src; s.async=true; s.onload=ok; s.onerror=bad; document.head.appendChild(s); }); }
+async function confirmPayment(p){
+  proMsg("Confirming payment…");
+  try{
+    const res=await fetch("/api/verify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(p)});
+    const j=await res.json();
+    if(!res.ok) throw new Error(j.error||"Payment could not be confirmed.");
+    try{localStorage.removeItem("dsPending")}catch(e){}
+    saveKey(j.key);
+    $("proMsg").innerHTML='Thank you! Your key has '+j.credits+' Deep Scans. Save it to use on other devices: <code></code>';
+    $("proMsg").querySelector("code").textContent=j.key;
+  }catch(e){ proMsg(e.message+" We'll retry when you reload this page."); }
+}
+async function buy(pack){
+  proMsg("Opening checkout…");
+  try{
+    await loadScript("https://checkout.razorpay.com/v1/checkout.js"); // only loaded when someone chooses to pay
+    const res=await fetch("/api/buy",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({pack:pack.id})});
+    const o=await res.json(); if(!res.ok) throw new Error(o.error||"Couldn't start the payment.");
+    const rz=new Razorpay({key:CFG.razorpayKeyId,order_id:o.orderId,amount:o.amount,currency:o.currency,name:CFG.siteName,description:pack.label,theme:{color:"#4f46e5"},
+      handler:r=>{ const p={orderId:r.razorpay_order_id,paymentId:r.razorpay_payment_id,signature:r.razorpay_signature};
+        try{localStorage.setItem("dsPending",JSON.stringify(p))}catch(e){} confirmPayment(p); },
+      modal:{ondismiss:()=>proMsg("")}});
+    rz.on("payment.failed",r=>proMsg("Payment failed: "+((r.error&&r.error.description)||"please try again.")));
+    rz.open(); proMsg("");
+  }catch(e){ proMsg(e.message); }
+}
+
+// Ads: one slot, never shown to people who bought Deep Scan credits. Scripts load only if the site owner set it up.
+function hideAds(){ $("adslot").hidden=true; $("adslot").innerHTML=""; }
+function showAds(a){
+  if(!a||KEY) return;
+  const slot=$("adslot"); slot.hidden=false; slot.innerHTML='<div class="adlabel">Ad · keeps this tool free. Buying Deep Scan credits removes it.</div>';
+  if(a.provider==="ethicalads"){
+    const d=document.createElement("div"); d.setAttribute("data-ea-publisher",a.publisher); d.setAttribute("data-ea-type","text"); d.className="horizontal"; slot.appendChild(d);
+    loadScript("https://media.ethicalads.io/media/client/ethicalads.min.js").catch(hideAds);
+  }else if(a.provider==="adsense"){
+    const ins=document.createElement("ins"); ins.className="adsbygoogle"; ins.style.display="block";
+    ins.setAttribute("data-ad-client",a.client); ins.setAttribute("data-ad-slot",a.slot); ins.setAttribute("data-ad-format","auto"); ins.setAttribute("data-full-width-responsive","true"); slot.appendChild(ins);
+    loadScript("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client="+encodeURIComponent(a.client))
+      .then(()=>{(window.adsbygoogle=window.adsbygoogle||[]).push({})}).catch(hideAds);
+  }
+}
+
+fetch("/api/config").then(r=>r.ok?r.json():null).then(c=>{
+  if(!c) return; CFG=c;
+  if(c.deepScan) $("deepBtn").style.display="inline-block";
+  if(c.donateUrl){ $("support").href=c.donateUrl; $("support").hidden=false; }
+  if(c.paid){
+    $("pro").hidden=false;
+    c.packs.forEach(p=>{ const b=document.createElement("button"); b.textContent="Get "+p.label+" · "+money(p.amount,p.currency); b.onclick=()=>buy(p); $("packs").appendChild(b); });
+    refreshCredits();
+    try{ const p=JSON.parse(localStorage.getItem("dsPending")||"null"); if(p) confirmPayment(p); }catch(e){}
+  }
+  showAds(c.ads);
+}).catch(()=>{});
+
 $("deepBtn").onclick=async()=>{
   const r=AIDetector.analyze(ta.value,{fairness:$("fair").checked});
   AIDetectorUI.render(out,r); if(!r.ok) return;
   AIDetectorUI.renderDeep(out,{loading:true});
   try{
-    const res=await fetch("/api/deep-scan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:ta.value.slice(0,20000),fairness:$("fair").checked})});
+    const headers={"content-type":"application/json"}; if(KEY) headers["x-scan-key"]=KEY;
+    const res=await fetch("/api/deep-scan",{method:"POST",headers,body:JSON.stringify({text:ta.value.slice(0,20000),fairness:$("fair").checked})});
     const j=await res.json();
     AIDetectorUI.renderDeep(out, res.ok? j : {error:j.error||"Deep Scan failed"});
+    if(j.needCredits){ $("pro").scrollIntoView({behavior:"smooth",block:"center"}); }
   }catch(e){ AIDetectorUI.renderDeep(out,{error:"Deep Scan is unavailable right now."}); }
+  refreshCredits();
 };
 }
 </script>
