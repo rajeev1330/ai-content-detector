@@ -3,7 +3,7 @@ import { config, PACKS, redis, razorpay, readBody } from "./_lib.mjs";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
-  if (!config.paid) return res.status(503).json({ error: "Payments are not set up on this site." });
+  if (!config.paid || !config.razorpay) return res.status(503).json({ error: "Card payments are not set up on this site." });
   const pack = PACKS.find((p) => p.id === readBody(req).pack);
   if (!pack) return res.status(400).json({ error: "Unknown pack." });
   try {

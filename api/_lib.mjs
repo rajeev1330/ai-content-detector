@@ -11,9 +11,29 @@ export const config = {
   deepScan: Boolean(env.ANTHROPIC_API_KEY),
   redis: Boolean(REDIS_URL && REDIS_TOKEN),
   razorpay: Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET),
+  // Plain UPI ID: payments are confirmed by hand on /admin.html, which needs ADMIN_TOKEN.
+  upi: Boolean(env.UPI_ID && env.ADMIN_TOKEN),
 };
-// Paid mode: Deep Scan needs credits once payments and storage are both configured.
-config.paid = config.deepScan && config.redis && config.razorpay;
+// Paid mode: Deep Scan needs credits once a payment method and storage are both configured.
+config.paid = config.deepScan && config.redis && (config.razorpay || config.upi);
+
+export const UPI_ID = env.UPI_ID || "";
+export const UPI_NAME = env.UPI_NAME || env.SITE_NAME || "AI Content Detector";
+
+// Standard UPI deep link; every UPI app (GPay, PhonePe, Paytm, BHIM) understands it.
+export function upiLink({ amount, note } = {}) {
+  // Keep "@" in the UPI ID and use %20 for spaces: some UPI apps mis-read %40 and "+".
+  const enc = (s) => encodeURIComponent(s).replace(/%40/g, "@");
+  let q = `pa=${enc(UPI_ID)}&pn=${enc(UPI_NAME)}&cu=INR`;
+  if (amount) q += `&am=${(amount / 100).toFixed(2)}`;
+  if (note) q += `&tn=${enc(note)}`;
+  return "upi://pay?" + q;
+}
+
+export function isAdmin(req) {
+  const a = Buffer.from(String(req.headers["x-admin-token"] || "")), b = Buffer.from(env.ADMIN_TOKEN || "");
+  return b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 export const FREE_PER_DAY = Math.max(0, parseInt(env.FREE_DEEP_SCANS_PER_DAY ?? "2", 10) || 0);
 
